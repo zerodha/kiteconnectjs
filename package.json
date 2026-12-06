@@ -3,7 +3,7 @@
   "version": "5.3.1",
   "description": "The official typescript client for the Kite Connect trading APIs",
   "main": "./dist/lib/index.js",
-  "types": "./types/index.d.ts",
+  "types": "./types/lib/index.d.ts",
   "scripts": {
     "generate-docs": "npx typedoc --out ./docs",
     "build": "tsc --project tsconfig.json",
