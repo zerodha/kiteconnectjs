@@ -377,6 +377,9 @@ export class KiteTicker implements KiteTickerInterface {
 		// Skip if its already connected
 		if (ws && (ws.readyState === ws.CONNECTING || ws.readyState === ws.OPEN)) return;
 
+		// A previous disconnect() stops reconnection. An explicit connect() enables it again.
+		should_reconnect = true;
+
 		const url = this.root + '?api_key=' + this.api_key +
 			'&access_token=' + this.access_token + '&uid=' + (new Date().getTime().toString());
 
@@ -453,11 +456,16 @@ export class KiteTicker implements KiteTickerInterface {
 	}
 
 	attemptReconnection() {
-		// Try reconnecting only so many times.
-		// Or if reconnection is not allowed
-		if ((current_reconnection_count > reconnect_max_tries) || !should_reconnect) {
+		// disconnect() closed the socket on purpose, so do not reconnect.
+		if (!should_reconnect) {
+			return;
+		}
+
+		// Try reconnecting only so many times. Let the application decide what to do
+		// once retries are exhausted instead of terminating the process.
+		if (current_reconnection_count > reconnect_max_tries) {
 			trigger('noreconnect');
-			process.exit(1);
+			return;
 		}
 
 		if (current_reconnection_count > 0) {
@@ -498,6 +506,8 @@ export class KiteTicker implements KiteTickerInterface {
 		if (ws && ws.readyState !== WebSocket.CLOSING && ws.readyState !== WebSocket.CLOSED) {
 			// Stop reconnection mechanism
 			should_reconnect = false;
+			// Forget this connection url so a later connect() is not treated as a ghost connection
+			current_ws_url = '';
 			// Close and clear the ws object
 			ws.close();
 			ws = null;
