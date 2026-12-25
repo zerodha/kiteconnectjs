@@ -608,6 +608,31 @@ function testSuite(){
                 return done();
             }).catch(done); 
         })
+
+        it('Preserves reported zero open interest without inventing missing open interest', async () => {
+            const candle = ['2022-06-01T09:15:00+0530', 100, 101, 99, 100, 500];
+            const request = nock(kc.root as string)
+                .get('/instruments/historical/101/minute')
+                .query({
+                    instrument_token: '101', interval: 'minute',
+                    from: '2022-06-01 09:15:00', to: '2022-06-01 15:30:00',
+                    continuous: 0, oi: 1
+                })
+                .reply(200, {
+                    status: 'success',
+                    data: { candles: [[...candle, 0], [...candle, 42], candle] }
+                });
+
+            const response: AnyObject = await kc.getHistoricalData(
+                101, 'minute', '2022-06-01 09:15:00', '2022-06-01 15:30:00', false, true
+            );
+
+            expect(request.isDone()).to.equal(true);
+            expect(response).to.have.lengthOf(3);
+            expect(response[0]).to.have.property('oi', 0);
+            expect(response[1]).to.have.property('oi', 42);
+            expect(response[2]).not.to.have.property('oi');
+        });
     });
 
     // Market quotes and instruments
