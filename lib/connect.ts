@@ -1090,8 +1090,8 @@ export class KiteConnect implements KiteConnectInterface {
                 'volume': d[5]
             }
     
-            // Add OI field if its returned
-            if (d[6]) {
+            // Preserve zero open interest; omit it only when the value is missing.
+            if (d[6] !== undefined && d[6] !== null) {
                 c['oi'] = d[6]
             }
     
