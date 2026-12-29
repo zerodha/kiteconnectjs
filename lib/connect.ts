@@ -104,6 +104,10 @@ export class KiteConnect implements KiteConnectInterface {
      */
     access_token?: string | null;
     /**
+     * @type {?(string | null)}
+     */
+    token?: string | null;
+    /**
      * @type {?string}
      */
     root?: string;
@@ -207,6 +211,7 @@ export class KiteConnect implements KiteConnectInterface {
         this.timeout = params.timeout || DEFAULTS.timeout;
         this.debug = params.debug || DEFAULTS.debug;
         this.access_token = params.access_token || null;
+        this.token = null;
         this.default_login_uri = DEFAULTS.login;
         this.session_expiry_hook = null;
         this.requestInstance = this.createAxiosInstance();
@@ -313,6 +318,16 @@ export class KiteConnect implements KiteConnectInterface {
      */
     setAccessToken(accessToken: string): void {
         this.access_token = accessToken;
+    }
+
+    /**
+     * Sets the Personal Access Token (PAT) for the API client.
+     *
+     * @param token The Personal Access Token to set.
+     * @returns {void}
+     */
+    setToken(token: string): void {
+        this.token = token;
     }
 
     /**
@@ -1048,7 +1063,9 @@ export class KiteConnect implements KiteConnectInterface {
         };
 
         // Send auth token
-        if (this.access_token) {
+        if (this.token) {
+            options.headers!['Authorization'] = `token ${this.token}`;
+        } else if (this.access_token) {
             const authHeader = `${this.api_key}:${this.access_token}`;
             options.headers!['Authorization'] = `token ${authHeader}`;
         }

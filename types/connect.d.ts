@@ -2244,6 +2244,12 @@ export type Connect = {
   setAccessToken: (access_token: string) => void;
 
   /**
+   * Set Personal Access Token (PAT) for authentication.
+   * @param token Personal Access Token (PAT).
+   */
+  setToken: (token: string) => void;
+
+  /**
    * Set a callback hook for session (`TokenException` -- timeout, expiry etc.) errors.
    * `access_token` (login session) can become invalid for a number of
    * reasons, but it doesn't make sense for the client to try and catch it during every API call.

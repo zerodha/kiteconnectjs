@@ -819,4 +819,24 @@ function testSuite(){
             }).catch(done); 
         })
     });
+
+    describe('setToken', function() {
+        it('Send PAT token in Authorization header when setToken is used', (done) => {
+            kc.setToken('pat-test-token');
+            expect(kc.token).to.equal('pat-test-token');
+            nock(kc.root as string, {
+                reqheaders: {
+                    'Authorization': 'token pat-test-token'
+                }
+            })
+            .get('/user/profile')
+            .reply(200, parseJson('profile.json'));
+
+            kc.getProfile()
+            .then(function(response: AnyObject) {
+                expect(response).to.have.property('user_id');
+                return done();
+            }).catch(done);
+        });
+    });
 }
