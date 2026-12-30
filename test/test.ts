@@ -11,6 +11,11 @@ import { Exchanges, GTTStatusTypes, MarketProtections, OrderTypes, PositionTypes
 
 const mockDir = './kiteconnect-mocks';
 
+// Synthetic Personal Access Token: pat-<24 characters>-<32 characters>
+const PAT_KEY = 'pat-' + 'a'.repeat(24);
+const PAT_SECRET = 'b'.repeat(32);
+const PAT = `${PAT_KEY}-${PAT_SECRET}`;
+
 // run testsuite
 testSuite();
 
@@ -818,5 +823,95 @@ function testSuite(){
                 return done();
             }).catch(done); 
         })
+    });
+
+    describe('Authorization header', function() {
+        const cases: [string | undefined, string, string | undefined][] = [
+            [undefined, PAT, `token ${PAT}`],
+            ['your api_key', PAT, `token ${PAT}`],
+            [PAT_KEY, PAT_SECRET, `token ${PAT_KEY}:${PAT_SECRET}`],
+            ['your api_key', 'access_token', 'token your api_key:access_token'],
+            [undefined, 'access_token', undefined]
+        ];
+        const sentHeader = async (client: KiteConnect) => {
+            let header: string | undefined;
+            nock(client.root as string)
+                .get('/user/profile')
+                .reply(200, function() {
+                    header = this.req.headers['authorization'] as any;
+                    return parseJson('profile.json');
+                });
+            await client.getProfile();
+            return header && String(header);
+        };
+
+        cases.forEach(([api_key, access_token, expected]) => {
+            it(`api_key=${api_key}, access_token=${access_token}`, async () => {
+                expect(await sentHeader(new KiteConnect({ api_key, access_token }))).to.equal(expected);
+            });
+        });
+
+        it('follows setAccessToken when switching between a PAT and an access_token', async () => {
+            const client = new KiteConnect({ api_key: 'key' });
+            for (const token of ['access_token', PAT, 'access_token']) {
+                client.setAccessToken(token);
+                expect(await sentHeader(client)).to.equal(token === PAT ? `token ${PAT}` : 'token key:access_token');
+                if (token === PAT) {
+                    expect(() => client.getLoginURL()).to.throw('does not work with a PAT');
+                } else {
+                    expect(client.getLoginURL()).to.contain('api_key=key');
+                }
+            }
+        });
+    });
+
+    describe('Login methods need a regular api_key', function() {
+        const message = 'does not work with a PAT';
+        const loginMethods: [string, string[]][] = [
+            ['generateSession', ['request_token', 'api_secret']],
+            ['renewAccessToken', ['refresh_token', 'api_secret']],
+            ['invalidateAccessToken', []],
+            ['invalidateRefreshToken', ['refresh_token']]
+        ];
+        const expectRejected = async (client: any, method: string, args: string[]) => {
+            // A sent request would fail with a nock error instead of this one
+            const err = await client[method](...args).then(() => null, (e: any) => e);
+            expect(err).to.be.an('error');
+            expect(err.message).to.contain(message);
+            expect(err.error_type).to.equal('InputException');
+        };
+
+        [
+            { access_token: PAT },
+            { api_key: 'your api_key', access_token: PAT },
+            { api_key: PAT_KEY, access_token: PAT_SECRET },
+            {}
+        ].forEach((params) => {
+            it(`rejects ${JSON.stringify(params)}`, async () => {
+                const client = new KiteConnect(params);
+                expect(() => client.getLoginURL()).to.throw(message);
+                for (const [method, args] of loginMethods) {
+                    await expectRejected(client, method, args);
+                }
+            });
+        });
+
+        it('rejects a PAT passed to invalidateAccessToken', () =>
+            expectRejected(new KiteConnect({ api_key: 'your api_key' }), 'invalidateAccessToken', [PAT]));
+
+        it('allows a client with only an api_key', async () => {
+            const client = new KiteConnect({ api_key: 'key' });
+            expect(client.getLoginURL()).to.contain('api_key=key');
+            nock(client.root as string)
+                .post('/session/token').reply(200, { data: { access_token: 'token' } })
+                .post('/session/refresh_token').reply(200, { data: { access_token: 'renewed' } })
+                .delete('/session/token').query(true).times(2).reply(200, { data: true });
+            await client.generateSession('request_token', 'api_secret');
+            expect(client.access_token).to.equal('token');
+            await client.renewAccessToken('refresh_token', 'api_secret');
+            expect(client.access_token).to.equal('renewed');
+            await client.invalidateAccessToken();
+            await client.invalidateRefreshToken('refresh_token');
+        });
     });
 }
