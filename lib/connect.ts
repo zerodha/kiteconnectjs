@@ -76,7 +76,7 @@ import { DEFAULTS, ROUTES } from '../constants';
  * @name KiteConnect
  *
  * @param {Object} params Init params.
- * @param {string} params.api_key API key issued to you.
+ * @param {string} [params.api_key] API key issued to you. Required unless `access_token` is a Personal Access Token (PAT).
  * @param {string} [params.access_token=null] Token obtained after the login flow in
  *	exchange for the `request_token`. Pre-login, this will default to null,
  *	but once you have obtained it, you should persist it in a database or session to pass
@@ -96,9 +96,9 @@ import { DEFAULTS, ROUTES } from '../constants';
 
 export class KiteConnect implements KiteConnectInterface {
     /**
-     * @type {string}
+     * @type {?string}
      */
-    api_key: string;
+    api_key?: string;
     /**
      * @type {?(string | null)}
      */
@@ -306,13 +306,32 @@ export class KiteConnect implements KiteConnectInterface {
     }
 
     /**
-     * Sets the access token for the API client.
+     * Sets the access token or Personal Access Token (PAT) for the API client.
      *
      * @param accessToken The access token to set.
      * @returns {void}
      */
     setAccessToken(accessToken: string): void {
         this.access_token = accessToken;
+    }
+
+    /**
+     * Checks if the token is a Personal Access Token (PAT). A PAT always starts with `pat-`.
+     */
+    private _isPAT(token?: string | null): boolean {
+        return !!token && token.startsWith('pat-');
+    }
+
+    /**
+     * Throws an error unless the client uses a regular Kite Connect app, and not a PAT.
+     */
+    private _requireConnectApp(access_token?: string): void {
+        if (!this.api_key || [this.api_key, this.access_token, access_token].some(this._isPAT)) {
+            throw Object.assign(
+                new Error('This method needs a regular Kite Connect `api_key`. It does not work with a PAT.'),
+                { error_type: 'InputException' }
+            );
+        }
     }
 
     /**
@@ -334,6 +353,7 @@ export class KiteConnect implements KiteConnectInterface {
      * @returns The login URL with the embedded API key.
      */
     getLoginURL() {
+        this._requireConnectApp();
         return `${this.default_login_uri}?api_key=${this.api_key}&v=3`;
     };
 
@@ -351,6 +371,7 @@ export class KiteConnect implements KiteConnectInterface {
      */
     generateSession(request_token: string, api_secret: string): Promise<any> {
         return new Promise((resolve, reject) => {
+            this._requireConnectApp();
             const checksum = sha256(this.api_key + request_token + api_secret).toString();
             const p = this._post('api.token', {
                 api_key: this.api_key,
@@ -380,7 +401,8 @@ export class KiteConnect implements KiteConnectInterface {
      * @param {string} [access_token] - The access token to invalidate. If not provided, the default access token is used.
      * @returns {Promise<boolean>} A promise that resolves when the DELETE request is complete.
      */
-    invalidateAccessToken(access_token?: string): Promise<any> {
+    async invalidateAccessToken(access_token?: string): Promise<any> {
+        this._requireConnectApp(access_token);
         return this._delete('api.token.invalidate', {
             api_key: this.api_key,
             access_token: access_token || this.access_token,
@@ -402,6 +424,7 @@ export class KiteConnect implements KiteConnectInterface {
      */
     renewAccessToken(refresh_token: string, api_secret: string): Promise<any> {
         return new Promise((resolve, reject) => {
+            this._requireConnectApp();
             const checksum = sha256(this.api_key + refresh_token + api_secret).toString();
 
             const p = this._post('api.token.renew', {
@@ -427,7 +450,8 @@ export class KiteConnect implements KiteConnectInterface {
      * @param  {string} refresh_token - The refresh token to invalidate.
      * @returns A promise that resolves when the DELETE request is complete.
      */
-    invalidateRefreshToken = function (refresh_token: string): Promise<void> {
+    invalidateRefreshToken = async function (refresh_token: string): Promise<void> {
+        this._requireConnectApp();
         return this._delete('api.token.invalidate', {
             api_key: this.api_key,
             refresh_token: refresh_token
@@ -1048,7 +1072,10 @@ export class KiteConnect implements KiteConnectInterface {
         };
 
         // Send auth token
-        if (this.access_token) {
+        if (this._isPAT(this.access_token)) {
+            // A PAT is sent as is, without a separate api_key
+            options.headers!['Authorization'] = `token ${this.access_token}`;
+        } else if (this.api_key && this.access_token) {
             const authHeader = `${this.api_key}:${this.access_token}`;
             options.headers!['Authorization'] = `token ${authHeader}`;
         }

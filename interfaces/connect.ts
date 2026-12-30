@@ -85,9 +85,9 @@ export enum PositionTypes {
  */
 export interface KiteConnectParams {
     /**
-     * API key issued to you.
+     * API key issued to you. Required unless `access_token` is a Personal Access Token (PAT).
      */
-    api_key: string;
+    api_key?: string;
     /**
      * Token obtained after the login flow in exchange for the `request_token`.
      * Pre-login, this will default to null, but once you have obtained it, you
